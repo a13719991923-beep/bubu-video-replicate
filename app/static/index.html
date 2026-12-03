@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BUBU 视频复刻</title>
+
+<style>
+body{
+    font-family:system-ui;
+    margin:0;
+    background:#f6f5f2;
+    color:#222;
+}
+
+.wrap{
+    max-width:760px;
+    margin:auto;
+    padding:20px;
+}
+
+section{
+    background:white;
+    padding:18px;
+    border-radius:14px;
+    margin:14px 0;
+}
+
+button{
+    background:#222;
+    color:white;
+    border:0;
+    border-radius:9px;
+    padding:12px 18px;
+    font-size:16px;
+}
+
+input{
+    display:block;
+    margin:12px 0;
+    max-width:100%;
+}
+
+textarea{
+    width:100%;
+    min-height:80px;
+    box-sizing:border-box;
+    margin:6px 0;
+}
+
+pre{
+    white-space:pre-wrap;
+    overflow-wrap:anywhere;
+}
+</style>
+</head>
+
+<body>
+
+<div class="wrap">
+
+<h2>BUBU 视频复刻 Agent</h2>
+
+<p>
+上传参考视频和新商品图，生成可编辑的镜头草案。
+</p>
+
+<section>
+
+<label>
+参考视频
+<input id="video" type="file" accept="video/*">
+</label>
+
+<label>
+新商品图片
+<input id="image" type="file" accept="image/*">
+</label>
+
+<button onclick="analyze()">
+上传并分析
+</button>
+
+<p id="msg"></p>
+
+</section>
+
+
+<section id="edit" hidden>
+
+<h3>
+分镜草案（可修改）
+</h3>
+
+<div id="scenes"></div>
+
+<button onclick="generate()">
+提交 AI 生成任务
+</button>
+
+<pre id="result"></pre>
+
+</section>
+
+</div>
+
+
+<script>
+
+let jobId = null;
+
+
+async function analyze(){
+
+    let video =
+        document.querySelector('#video').files[0];
+
+    let image =
+        document.querySelector('#image').files[0];
+
+
+    if(!video || !image){
+
+        alert('请先选择视频和商品图');
+
+        return;
+
+    }
+
+
+    let formData = new FormData();
+
+    formData.append(
+        'reference_video',
+        video
+    );
+
+    formData.append(
+        'product_image',
+        image
+    );
+
+
+    document.querySelector('#msg')
+        .textContent = '正在分析…';
+
+
+    let response = await fetch(
+        '/api/analyze',
+        {
+            method:'POST',
+            body:formData
+        }
+    );
+
+
+    let data = await response.json();
+
+
+    if(!response.ok){
+
+        document.querySelector('#msg')
+            .textContent =
+            JSON.stringify(data);
+
+        return;
+
+    }
+
+
+    jobId = data.job_id;
+
+
+    document.querySelector('#edit')
+        .hidden = false;
+
+
+    document.querySelector('#scenes')
+        .innerHTML =
+        data.scenes.map(scene => `
+
+        <h4>
+        镜头 ${scene.index}
+        </h4>
+
+        <label>
+        画面描述
+
+        <textarea class="desc">
+        ${scene.description}
+        </textarea>
+
+        </label>
+
+
+        <label>
+        生成提示词
+
+        <textarea class="prompt">
+        ${scene.prompt}
+        </textarea>
+
+        </label>
+
+        `).join('');
+
+
+    document.querySelector('#msg')
+        .textContent =
+        '分析完成，请检查并修改分镜。';
+
+}
+
+
+async function generate(){
+
+    let descriptions =
+        [
+            ...document.querySelectorAll('.desc')
+        ];
+
+    let prompts =
+        [
+            ...document.querySelectorAll('.prompt')
+        ];
+
+
+    let scenes =
+        descriptions.map((item,index)=>({
+
+            description:item.value,
+
+            prompt:prompts[index].value
+
+        }));
+
+
+    let response =
+        await fetch(
+            '/api/generate',
+            {
+                method:'POST',
+
+                headers:{
+                    'Content-Type':
+                    'application/json'
+                },
+
+                body:JSON.stringify({
+
+                    job_id:jobId,
+
+                    scenes:scenes
+
+                })
+
+            }
+        );
+
+
+    let data =
+        await response.json();
+
+
+    document.querySelector('#result')
+        .textContent =
+        JSON.stringify(
+            data,
+            null,
+            2
+        );
+
+}
+
+</script>
+
+</body>
+</html>
